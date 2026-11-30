@@ -47,6 +47,10 @@
     button.b.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
     button.b.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
     button.b.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .weekly-image-preview { display: block; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+    .weekly-rewrite-goals { display: grid; gap: 6px; }
+    button.b.weekly-rewrite-goal { display: grid; gap: 3px; border-radius: 12px; padding: 8px 12px; text-align: left; white-space: normal; }
+    .weekly-rewrite-goal .note { margin-left: 1.5em; }
     button.b:disabled { opacity: .5; cursor: default; }
     button.b.s { padding: 3px 9px; font-size: 12px; font-weight: 500; }
     input, select, textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; width: 100%; }
@@ -185,6 +189,7 @@
       <span class="ai" id="aiInfo"></span>
       <nav id="nav">
         <button data-tab="dash" class="on">Tổng quan</button>
+        <button data-tab="weekly">Kế hoạch tuần</button>
         <button data-tab="discover">Khám phá <span class="n" id="nOpps" hidden></span></button>
         <button data-tab="ideas">Ý tưởng <span class="n" id="nIdeas" hidden></span></button>
         <button data-tab="posts">Bài viết <span class="n" id="nPosts" hidden></span></button>
@@ -204,6 +209,7 @@
     <section id="tab-dash">
       <div class="card hero">
         <div class="pos"><div class="lbl">Định vị của bạn</div><div id="dashPos"></div></div>
+        <button class="b" data-goto-tab="weekly">Kế hoạch tuần</button>
         <button class="b" data-goto-tab="discover">Tuỳ chỉnh phiên →</button>
         <button class="b p big" id="btnQuickDiscover">🔍 Khám phá nội dung</button>
       </div>
@@ -221,6 +227,62 @@
       </div>
       <h2>Phiên khám phá gần đây</h2>
       <div class="card" id="dashSessions"></div>
+    </section>
+
+    <section id="tab-weekly" hidden>
+      <h2>Kế hoạch tuần</h2>
+      <dialog id="weeklyErrorDialog" class="card" aria-labelledby="weeklyErrorTitle" aria-describedby="weeklyError" style="width:min(420px,90vw)">
+        <h3 id="weeklyErrorTitle">Có lỗi trong kế hoạch tuần</h3>
+        <p id="weeklyError"></p>
+        <form method="dialog"><button class="b p" autofocus>Đóng</button></form>
+      </dialog>
+      <button class="b" id="weeklyRetry" type="button" hidden>Thử mở lại kho kế hoạch</button>
+      <form class="card" id="weeklyForm" novalidate hidden>
+        <h3>Tạo kế hoạch mới</h3>
+        <fieldset id="weeklyFields" style="border:0;padding:0;margin:0;min-width:0">
+          <div class="two">
+            <div><label class="f" for="weeklyAccount">Tài khoản X</label><input id="weeklyAccount" name="accountLabel" required placeholder="@tên tài khoản hoặc nhãn" /></div>
+            <div><label class="f" for="weeklyStart">Ngày bắt đầu (thứ Hai)</label><input id="weeklyStart" name="weekStartDate" type="date" required /></div>
+            <div><label class="f" for="weeklyTarget">Số mục mỗi ngày</label><input id="weeklyTarget" name="targetPostsPerDay" type="number" min="10" step="1" required /></div>
+          </div>
+          <details style="margin:8px 0">
+            <summary>Khung giờ và khoảng cách đăng</summary>
+            <div class="two">
+            <div><label class="f" for="weeklyTimezone">Múi giờ IANA</label><input id="weeklyTimezone" name="timezone" required /></div>
+            <div><label class="f" for="weeklyActiveStart">Bắt đầu hoạt động</label><input id="weeklyActiveStart" name="activeStart" type="time" required /></div>
+            <div><label class="f" for="weeklyActiveEnd">Kết thúc hoạt động</label><input id="weeklyActiveEnd" name="activeEnd" type="time" required /></div>
+            <div><label class="f" for="weeklyPreferred1Start">Bắt đầu khung ưu tiên 1</label><input id="weeklyPreferred1Start" name="preferred1Start" type="time" required /></div>
+            <div><label class="f" for="weeklyPreferred1End">Kết thúc khung ưu tiên 1</label><input id="weeklyPreferred1End" name="preferred1End" type="time" required /></div>
+            <div><label class="f" for="weeklyPreferred2Start">Bắt đầu khung ưu tiên 2</label><input id="weeklyPreferred2Start" name="preferred2Start" type="time" required /></div>
+            <div><label class="f" for="weeklyPreferred2End">Kết thúc khung ưu tiên 2</label><input id="weeklyPreferred2End" name="preferred2End" type="time" required /></div>
+            <div><label class="f" for="weeklySpacing">Khoảng cách tối thiểu (phút)</label><input id="weeklySpacing" name="minimumSpacingMinutes" type="number" min="1" step="1" required /></div>
+            </div>
+          </details>
+          <p class="note" id="weeklyRatios"></p>
+          <button class="b p" type="submit">Tạo và lưu kế hoạch</button>
+        </fieldset>
+      </form>
+      <div class="warnbox" id="weeklyDuplicate" hidden>
+        <p>Tài khoản này đã có kế hoạch cho tuần đã chọn. Kế hoạch hiện có được hiển thị bên dưới.</p>
+        <div class="row">
+          <button class="b" id="weeklyReopen" type="button">Mở kế hoạch đã lưu</button>
+          <button class="b" id="weeklySeparate" type="button">Tạo kế hoạch riêng</button>
+        </div>
+      </div>
+      <div class="card" id="weeklySaved" hidden>
+        <label class="f" for="weeklySelect">Kế hoạch đã lưu</label>
+        <select id="weeklySelect"></select>
+      </div>
+      <p class="note" id="weeklyStatus" role="status">Đang mở kho kế hoạch…</p>
+      <div id="weeklyPlan"></div>
+      <details id="weeklyAdvanced" class="card" hidden>
+        <summary>Công cụ nâng cao</summary>
+        <div id="weeklyAdvancedNav" class="row"></div>
+        <div id="weeklyText" hidden></div>
+        <div id="weeklyImages" hidden></div>
+        <div id="weeklyReview" hidden></div>
+        <div id="weeklySchedule" hidden></div>
+      </details>
     </section>
 
     <!-- ===== Khám phá ===== -->
@@ -295,6 +357,7 @@
   </main>
   <div class="toast" id="toast"></div>
   <script src="imagekit.js"></script>
+  <script src="fbxguide.js"></script>
   <script src="studio.js"></script>
 </body>
 </html>

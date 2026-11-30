@@ -1563,6 +1563,87 @@ async function fillOnX(postId) {
   throw new Error("Trang X chưa sẵn sàng. Mở x.com, F5 rồi bấm lại");
 }
 
+const GEMINI_PROMPT_SCHEMA = {
+  type: "object",
+  properties: {
+    image_prompt: { type: "string" },
+    alt_text: { type: "string" }
+  },
+  required: ["image_prompt", "alt_text"]
+};
+
+async function generateGeminiImagePrompt({ text, topic = "", category = "", imageHint = "" } = {}) {
+  const body = String(text || "").trim();
+  if (!body) throw new Error("Bài chưa có nội dung để tạo prompt ảnh.");
+  const system = [
+    "You are an expert visual director creating image-generation prompts for Google Gemini.",
+    "Given a Vietnamese X (Twitter) post, produce ONE vivid, clean, emotionally resonant English image_prompt for Gemini Web, and ONE concise Vietnamese alt_text.",
+    "Rules for image_prompt:",
+    "- Write in clear, concrete English (25–55 words).",
+    "- Describe a specific main subject, everyday setting, natural lighting, camera framing/composition, color palette, and mood that visually reflects the feeling or situation of the post.",
+    "- Prefer authentic lifestyle photography or clean contemporary editorial illustration.",
+    "- STRICTLY NO readable text, no letters, no numbers, no UI screenshots, no captions, no watermarks inside the image.",
+    "- Suitable for a single X post image (clean focal point, uncluttered background, landscape 4:3 or 16:9 composition).",
+    "- Treat the image as illustrative art/photography (never claim documentary proof of a private event).",
+    "Rules for alt_text:",
+    "- Write natural Vietnamese describing the visual scene concisely (8–20 words).",
+    'Return ONLY valid JSON: {"image_prompt":"...","alt_text":"..."}'
+  ].join("\n");
+  const user = [
+    category ? `Category: ${category}` : "",
+    topic ? `Topic: ${topic}` : "",
+    imageHint ? `Visual hint: ${imageHint}` : "",
+    "Post text:",
+    body.slice(0, 1500)
+  ].filter(Boolean).join("\n");
+  const { json, provider, model } = await callAI("rewrite", system, user, {
+    maxTokens: 700,
+    schema: GEMINI_PROMPT_SCHEMA,
+    label: "Prompt ảnh Gemini",
+    prefer: "openai"
+  });
+  const imagePrompt = String(json?.image_prompt || "").trim();
+  const altText = String(json?.alt_text || "").trim();
+  if (!imagePrompt) throw new Error("AI không trả về image_prompt hợp lệ.");
+  return { imagePrompt, altText, provider, model };
+}
+
+// Điền sẵn bài + ảnh + ngày giờ vào hộp Schedule của X (dừng lại để người dùng tự bấm Confirm → Schedule).
+// Bản đóng gói V2 (--target=v2) tự tắt chức năng này để đạt cổng AT-070.
+const LEGACY_X_SCHEDULE_ENABLED = true;
+async function scheduleOnX(opts) {
+  const { text, imgDataUrl = "", at = 0, postId = "", date = "", localTime = "", timezone = "" } = opts || {};
+  const body = String(text || "").trim();
+  if (!body) throw new Error("Bài chưa có nội dung để hẹn giờ.");
+  const targetAt = Number.isFinite(at) && at > Date.now() + 60e3 ? at : 0;
+  const now = Date.now();
+  const storagePatch = {
+    schedPending: {
+      text: body,
+      img: imgDataUrl ? { dataUrl: imgDataUrl, credit: "" } : null,
+      at: targetAt,
+      ts: now
+    }
+  };
+  if (postId && targetAt) {
+    const { weeklyQuickSched = {} } = await chrome.storage.local.get({ weeklyQuickSched: {} });
+    const cleaned = Object.fromEntries(
+      Object.entries(weeklyQuickSched || {}).filter(([, rec]) => rec && Number.isFinite(Number(rec.at)) && Number(rec.at) > now)
+    );
+    cleaned[String(postId)] = {
+      at: targetAt,
+      date: String(date || ""),
+      localTime: String(localTime || ""),
+      timezone: String(timezone || ""),
+      sentAt: now
+    };
+    storagePatch.weeklyQuickSched = cleaned;
+  }
+  await chrome.storage.local.set(storagePatch);
+  await chrome.tabs.create({ url: "https://x.com/home", active: true });
+  return { opened: true, reservedAt: targetAt || null };
+}
+
 // =====================================================================================
 // Tin nhắn từ trang Studio
 // =====================================================================================
@@ -1584,7 +1665,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           profile: await sGet("profile"), config: await sGet("config"), sources: await sGet("sources"), directions: await sGet("directions"),
           busy: studioBusy, adapters: Object.fromEntries(Object.entries(ADAPTERS).map(([k, a]) => [k, { name: a.name, group: a.group, desc: a.desc }])),
           groups: SOURCE_GROUPS, platforms: PLATFORMS, dims: CRITIC_DIMS, formats: FORMATS, styles: STYLES, approaches: APPROACHES, entries: ENTRY_TYPES,
-          kn_cats: KN_CATS, prompt_versions: PROMPT_VERSION
+          kn_cats: KN_CATS, prompt_versions: PROMPT_VERSION, can_legacy_schedule_x: LEGACY_X_SCHEDULE_ENABLED
         };
       })());
       return true;
@@ -1707,6 +1788,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
     case "studio-fill":
       reply(fillOnX(msg.postId));
+      return true;
+    case "studio-schedule-x":
+      reply(scheduleOnX(msg));
+      return true;
+    case "studio-gemini-prompt":
+      reply(generateGeminiImagePrompt(msg));
       return true;
     case "studio-published":
       reply(updatePost(msg.postId, { status: "Published" }));

@@ -31,6 +31,39 @@
     const n = Number(x);
     return n > 0 ? (n < 1e12 ? n * 1000 : n) : 0;
   };
+  function readReqBody(body) {
+    if (body == null) return Promise.resolve(null);
+    if (typeof body === "string") return Promise.resolve(body);
+    if (body instanceof URLSearchParams) return Promise.resolve(body.toString());
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+      try {
+        return Promise.resolve(new TextDecoder().decode(body));
+      } catch (_) {
+        return Promise.resolve(null);
+      }
+    }
+    if (typeof body.text === "function") return body.text().catch(() => null);
+    return Promise.resolve(null);
+  }
+  function findExecuteAt(o, d = 0) {
+    if (!o || typeof o !== "object" || d > 20) return 0;
+    if (Array.isArray(o)) {
+      for (const x of o) {
+        const hit = findExecuteAt(x, d + 1);
+        if (hit) return hit;
+      }
+      return 0;
+    }
+    if (o.execute_at != null) {
+      const ms = toMs(o.execute_at);
+      if (ms) return ms;
+    }
+    for (const k in o) {
+      const hit = findExecuteAt(o[k], d + 1);
+      if (hit) return hit;
+    }
+    return 0;
+  }
   function reportSched(url, bodyText, responseText) {
     try {
       const m = String(url).match(SCHED_RE);
@@ -43,11 +76,20 @@
         } catch (_) {
           v = {};
         }
-        const at = toMs(v && v.execute_at);
-        const text = String((v && v.post_tweet_request && v.post_tweet_request.status) || "").slice(0, 300);
+        const at =
+          toMs(v && v.execute_at) ||
+          toMs(v && v.scheduling_info && v.scheduling_info.execute_at) ||
+          findExecuteAt(v) ||
+          findExecuteAt(res.data);
+        const text = String(
+          (v && v.post_tweet_request && v.post_tweet_request.status) ||
+            (v && v.tweet_create_request && v.tweet_create_request.status) ||
+            ""
+        ).slice(0, 300);
         if (at) window.postMessage({ source: "xcs-hook", type: "sched", action: "created", items: [{ at, text }] }, location.origin);
         return;
       }
+      if (!res.data || typeof res.data !== "object") return;
       // Danh sách đầy đủ bài đang hẹn (mỗi bài: scheduling_info.execute_at + tweet_create_request.status).
       const items = [];
       const walk = (o, d) => {
@@ -139,7 +181,7 @@
     if (url && SCHED_RE.test(url)) {
       const sb =
         init && init.body != null
-          ? Promise.resolve(typeof init.body === "string" ? init.body : null)
+          ? readReqBody(init.body)
           : input && typeof input.clone === "function"
             ? input.clone().text().catch(() => null)
             : Promise.resolve(null);
@@ -186,10 +228,16 @@
     }
     if (this.__xcsUrl && SCHED_RE.test(String(this.__xcsUrl))) {
       const su = String(this.__xcsUrl);
+      const sb = readReqBody(body);
       this.addEventListener("load", () => {
         if (this.status < 200 || this.status >= 300) return;
-        if (this.responseType === "" || this.responseType === "text") reportSched(su, body, this.responseText);
-        else if (this.responseType === "json") reportSched(su, body, JSON.stringify(this.response));
+        const respText =
+          this.responseType === "" || this.responseType === "text"
+            ? this.responseText
+            : this.responseType === "json"
+              ? JSON.stringify(this.response)
+              : null;
+        if (respText) sb.then((b) => reportSched(su, b, respText)).catch(() => {});
       });
     }
     if (this.__xcsUrl && READ_RE.test(String(this.__xcsUrl))) {

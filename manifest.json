@@ -82,6 +82,7 @@
         "https://web.facebook.com/*"
       ],
       "js": [
+        "fbxguide.js",
         "fbsave.js"
       ],
       "run_at": "document_idle"

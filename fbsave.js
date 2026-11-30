@@ -462,24 +462,9 @@
 
   // ---------- Bảng "Tạo bài viết cho X" ----------
   // Bước 1: chọn mục tiêu → Bước 2: AI phân tích bài và viết (màn hình đang xử lý) → Bước 3: chọn / sửa / viết lại / chép / đăng lên X.
-  const GOALS = [
-    ["impress", "🔥", "Thêm nhiều lượt hiển thị", "Mở đầu mạnh, đọc lướt là hiểu"],
-    ["talk", "💬", "Bắt đầu cuộc trò chuyện", "Kết bằng câu hỏi ai cũng muốn trả lời"],
-    ["think", "🤔", "Khiến người ta suy nghĩ", "Một sự thật giản dị mà sâu"],
-    ["share", "🔁", "Khiến người ta đăng lại", "Câu đáng trích dẫn, nói thay lòng người đọc"],
-    ["stop", "⚡", "Không thể bỏ qua", "Câu đầu bất ngờ, nói thẳng điều đúng"]
-  ];
+  const { goals: GOALS, audiences: AUDS } = self.XCSFbxOptions;
   const GOAL = Object.fromEntries(GOALS.map((g) => [g[0], g]));
   // Khán giả nhắm tới: Việt Nam viết tiếng Việt; các khu vực khác viết tiếng Anh theo văn hoá nơi đó.
-  const AUDS = [
-    // Windows không hiện cờ emoji (chỉ ra chữ "VN", "US"): dùng hình khác
-    ["vn", "🏠", "Việt Nam"],
-    ["global", "🌏", "Quốc tế"],
-    ["us", "🗽", "Mỹ"],
-    ["uk", "💂", "Anh / Úc"],
-    ["in", "🪷", "Ấn Độ"],
-    ["sea", "🌴", "Đông Nam Á"]
-  ];
   const AUD = Object.fromEntries(AUDS.map((a) => [a[0], a]));
   const audNote = (k) => (k === "vn" ? "Viết tiếng Việt." : "Viết tiếng Anh theo cách nói và văn hoá nơi đó, không dịch từng chữ.");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

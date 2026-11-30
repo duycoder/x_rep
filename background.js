@@ -139,6 +139,10 @@ function styleSamples(settings, history) {
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const FILLERS = ["á", "nè", "nha", "ghê", "luôn", "thiệt", "trời", "haha", "hihi", "kkk", "vậy", "ha", "hen", "ạ", "ơi", "ủa", "ê", "z", "j", "k", "ko", "hong", "hông", "dữ", "quá", "xỉu", "nhỉ", "nhể", "đó", "nữa", "chứ", "ta", "mà", "lun", "nhé", "vl", "vcl", "thế"];
 
+const VN_ACCENT_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+// Từ tiếng Việt hay gặp khi gõ không dấu (không trùng từ tiếng Anh thông dụng).
+const VN_PLAIN_RE = /(^|[^a-z])(khong|ko|roi|minh|ban|duoc|nha|nhe|cua|nhung|nguoi|lam|qua|thi|cung|vay|sao|gi|nay|chua|dang|biet|muon|thich|nhieu|voi|cho|trong|ve|di|den|lai|ma|tui|toi|anh|chi|em|oi|hay|luon|nhi)([^a-z]|$)/i;
+
 // Rút thói quen gõ từ các câu thật.
 function styleProfile(samples) {
   if (samples.length < 3) return null;
@@ -149,7 +153,10 @@ function styleProfile(samples) {
   const endDot = samples.filter((s) => /[.]$/.test(s.trim())).length / n;
   const endBang = samples.filter((s) => /[!]$/.test(s.trim())).length / n;
   const emoji = samples.filter((s) => EMOJI_RE.test(s)).length / n;
-  const noAccent = samples.filter((s) => /[a-z]{3,}/i.test(s) && !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s)).length / n;
+  // Chỉ xét câu tiếng Việt: câu có dấu, hoặc câu không dấu nhưng có từ tiếng Việt quen thuộc.
+  // Câu tiếng Anh / chỉ "haha", "ok" không tính, kẻo bị coi là gõ không dấu.
+  const vn = samples.filter((s) => VN_ACCENT_RE.test(s) || VN_PLAIN_RE.test(s));
+  const noAccent = vn.length >= 3 ? vn.filter((s) => !VN_ACCENT_RE.test(s)).length / vn.length : 0;
   const counts = {};
   samples.forEach((s) =>
     s
@@ -184,7 +191,7 @@ function styleBlock(samples, p, postText) {
     p.endDot < 0.15 ? "- Gần như KHÔNG BAO GIỜ đặt dấu chấm cuối câu." : "",
     p.endBang < 0.05 ? "- Không dùng dấu chấm than cuối câu." : "",
     p.emoji < 0.1 ? "- Gần như không dùng emoji." : `- Dùng emoji ở khoảng ${pct(p.emoji)} số câu.`,
-    p.noAccent > 0.5 ? "- Hay gõ tiếng Việt KHÔNG DẤU." : "",
+    p.noAccent > 0.3 ? "- Một số câu mẫu gõ không dấu, nhưng câu bạn viết PHẢI có dấu tiếng Việt đầy đủ." : "",
     p.fillers.length ? `- Từ đệm hay dùng: ${p.fillers.join(", ")} (chỉ dùng khi hợp, đừng câu nào cũng nhét vào).` : ""
   ].filter(Boolean);
   // Tối đa 20 câu: ưu tiên câu có chữ trùng chủ đề bài đang xem, phần còn lại lấy ngẫu nhiên.
@@ -299,6 +306,15 @@ function quickEmoji(text, i, emojis, light) {
   const e = raw ? raw[0] : (QUICK_EMOJI.find(([re]) => re.test(base)) || [0, QUICK_DEFAULT[i % QUICK_DEFAULT.length]])[1];
   const n = light ? 1 : [1, 3, 2, 1, 3][i % 5];
   return `${base} ${e.repeat(n)}`;
+}
+
+// Chủ bài đáp bình luận (bảng gợi ý đầy đủ, chưa bật "Emoji cuối câu"): mỗi câu đúng một emoji,
+// ưu tiên emoji AI chọn, không có thì đoán theo nội dung câu.
+function oneEmoji(text, i, emojis) {
+  if (ONE_EMOJI_RE.test(text)) return text;
+  const raw = String((emojis || [])[i] || "").match(ONE_EMOJI_RE);
+  const e = raw ? raw[0] : (QUICK_EMOJI.find(([re]) => re.test(text)) || [0, QUICK_DEFAULT[i % QUICK_DEFAULT.length]])[1];
+  return `${text} ${e}`;
 }
 
 function examplesBlock(examples) {
@@ -850,7 +866,7 @@ function buildPostPrompt(args) {
         p.lowerStart > 0.6 ? `- Hay viết thường chữ đầu câu (${pct(p.lowerStart)} số câu).` : "",
         p.endDot < 0.15 ? "- Hầu như không đặt dấu chấm cuối câu." : "",
         p.emoji < 0.1 ? "- Gần như không dùng emoji." : `- Dùng emoji ở khoảng ${pct(p.emoji)} số câu.`,
-        p.noAccent > 0.5 ? "- Hay gõ tiếng Việt KHÔNG DẤU." : "",
+        p.noAccent > 0.3 ? "- Một số câu mẫu gõ không dấu, nhưng câu bạn viết PHẢI có dấu tiếng Việt đầy đủ." : "",
         p.fillers.length ? `- Từ đệm hay dùng: ${p.fillers.join(", ")} (dùng khi hợp, đừng nhồi).` : "",
         "Vài câu thật của họ:",
         ...(settings.samples || []).slice(0, 10).map((x) => `• ${x}`)
@@ -1003,6 +1019,7 @@ function buildPrompt(args) {
     "- Ngắn: phần lớn 4 đến 15 từ, độ dài các câu khác nhau. Không cần viết thành câu hoàn chỉnh.",
     "- Không nhắc lại hay tóm tắt nội dung bài. Không chào hỏi, không chúc chung chung (\"Chúc mọi người...\", \"Chào buổi sáng!\") trừ khi đáp lại bằng một ý riêng.",
     `- Tiếng Việt: dùng khẩu ngữ tự nhiên (nha, nè, á, ghê, trời ơi, thiệt, luôn, haha, kkk), xưng \"mình\" hoặc \"tui\", gọi người đăng là \"bạn\" hoặc \"bà/ông\" khi bài thân mật. ${settings.capitalize ? "Viết hoa chữ cái đầu câu và tên riêng như bình thường" : "Có thể viết thường chữ đầu câu"}, không cần dấu chấm cuối câu. Đừng nhồi nhiều từ lóng vào một câu.`,
+    "- LUÔN viết tiếng Việt CÓ DẤU đầy đủ (vd \"bạn thường nghỉ kiểu gì\", không phải \"ban thuong nghi kieu gi\"), kể cả khi câu mẫu hay bình luận của người khác gõ không dấu.",
     "- Tránh từ ngữ văn viết, sáo rỗng: \"Đúng là\", \"Thật tuyệt vời\", \"Quả thật\", \"Bài viết rất hay\", \"Cảm ơn bạn đã chia sẻ\", \"tràn đầy năng lượng\", \"hoàn toàn đồng ý\".",
     settings.capitalize
       ? "- Tiếng Anh: casual, normal sentence capitalization, contractions, no corporate tone, no \"Great post!\" / \"So true!\"."
@@ -1481,7 +1498,7 @@ async function warmOllama() {
 const STYLE_SNAP_MS = 12 * 3600e3;
 async function ollamaStyle(settings) {
   const { ollamaStyleSnap: snap } = await chrome.storage.local.get({ ollamaStyleSnap: null });
-  const key = `${settings.learn ? 1 : 0}|${String(settings.styleSamples || "").length}`;
+  const key = `v2|${settings.learn ? 1 : 0}|${String(settings.styleSamples || "").length}`; // v2: cách tính "gõ không dấu" mới
   if (snap && snap.key === key && Date.now() - snap.at < STYLE_SNAP_MS) return snap;
   const { history = [] } = settings.learn ? await chrome.storage.local.get({ history: [] }) : {};
   const all = styleSamples(settings, settings.learn ? history : []);
@@ -2334,6 +2351,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           "Viết như người thật gõ vội trên điện thoại: ngắn (3-15 chữ), tự nhiên, thân mật, có thể viết thường, từ lóng nhẹ. Mỗi câu một ý khác nhau",
           "Câu nào cũng phải đáp đúng vào điều người kia vừa nói, không nói về ảnh nếu bài không có ảnh"
         ].filter(Boolean).join(". ");
+      } else if (!isPost && msg.onMyPost && (!settings.emojiTail || settings.emojiTail === "off")) {
+        settings.ownEmoji = true;
+        settings.emojiTail = "auto"; // xin AI chọn emoji cho từng câu, rồi gắn đúng một cái (oneEmoji)
       }
       // Câu mẫu có sẵn chỉ hợp với bình luận; bài đăng thì không có câu mẫu.
       const fallback = () => {
@@ -2419,6 +2439,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (!isPost && msg.onMyPost) out = shortOwnReplies(out, msg.text, count);
           if (settings.capitalize) out = out.map(capFirst);
           if (!isPost && msg.quick) out = out.map((x, i) => quickEmoji(x, i, r.emojis, msg.onMyPost));
+          else if (!isPost && settings.ownEmoji) out = out.map((x, i) => oneEmoji(x, i, r.emojis));
           else if (!isPost) out = out.map((x, i) => addEmojiTail(x, i, r.emojis, settings));
           const why = i > 0 ? [route, `${errors.join("; ")} → chuyển sang ${PROVIDER_INFO[order[i]].name}`].filter(Boolean).join("; ") : route;
           sendResponse({ source: "ai", ...r, suggestions: out, route: why });

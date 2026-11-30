@@ -1,6 +1,23 @@
 // Phong cách tài khoản X mặc định cho "✨ Tạo bài viết cho X" (dùng chung cho background.js và trang Cài đặt).
 // Người dùng sửa được trong Cài đặt → 📘 Facebook → "Phong cách tài khoản X". Để trống = không dùng.
 (() => {
+  self.XCSFbxOptions = {
+    goals: [
+      ["impress", "🔥", "Thêm nhiều lượt hiển thị", "Mở đầu mạnh, đọc lướt là hiểu"],
+      ["talk", "💬", "Bắt đầu cuộc trò chuyện", "Kết bằng câu hỏi ai cũng muốn trả lời"],
+      ["think", "🤔", "Khiến người ta suy nghĩ", "Một sự thật giản dị mà sâu"],
+      ["share", "🔁", "Khiến người ta đăng lại", "Câu đáng trích dẫn, nói thay lòng người đọc"],
+      ["stop", "⚡", "Không thể bỏ qua", "Câu đầu bất ngờ, nói thẳng điều đúng"]
+    ],
+    audiences: [
+      ["vn", "🏠", "Việt Nam", "tiếng Việt", "Giọng khẩu ngữ gần gũi, tự nhiên."],
+      ["global", "🌏", "Quốc tế", "tiếng Anh", "Câu ngắn, từ phổ thông, tránh tiếng lóng địa phương."],
+      ["us", "🗽", "Mỹ", "tiếng Anh kiểu Mỹ", "Cách nói Mỹ tự nhiên, thẳng và gần gũi."],
+      ["uk", "💂", "Anh / Úc", "tiếng Anh kiểu Anh", "Giọng tiết chế, hơi hài hước khô."],
+      ["in", "🪷", "Ấn Độ", "tiếng Anh", "Tiếng Anh rõ ràng, ấm áp và tránh tiếng lóng khó hiểu."],
+      ["sea", "🌴", "Đông Nam Á", "tiếng Anh", "Tiếng Anh đơn giản, thân thiện, hợp bối cảnh Đông Nam Á."]
+    ]
+  };
   self.XCSFbxGuide = `Tài khoản: @MrdDailyX. Chủ đề: đời sống hằng ngày, đồ ăn, tư duy, phát triển bản thân, thể thao, sách.
 Giọng: gần gũi, thật lòng, hài hước nhẹ, như đang nói chuyện. Xưng "tôi".
 Chủ đề ăn khách nhất: tiền bạc, tâm lý, tuổi 20-30, so sánh bản thân với người khác, vùng an toàn; chuyện ăn uống, đời thường kể kiểu tự trào.

@@ -1,9 +1,9 @@
 {
-    "path":  "D:\\Vibes\\MMO\\x-comment-extension\\native\\xcs_saver.bat",
+    "path":  "D:\\MMO\\social tools\\x_rep\\native\\xcs_saver.bat",
     "description":  "X Goi Y: save posts / replies to disk",
     "name":  "com.xcs.saver",
     "allowed_origins":  [
-                            "chrome-extension://cembecdhkabbbhfeeihglhfijcjcpghc/"
+                            "chrome-extension://hmnkjnaniecchokakekldlmegddjbhjl/"
                         ],
     "type":  "stdio"
 }

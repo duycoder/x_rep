@@ -180,14 +180,30 @@
         width: 380px; max-width: calc(100vw - 32px); max-height: 85vh; overflow: auto;
         background: #fff; color: #0f1419; border: 1px solid #cfd9de; border-radius: 16px;
         box-shadow: 0 8px 28px rgba(0,0,0,.18); font: 14px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-        display: none;
+        /* Hiện / ẩn mượt kiểu macOS: mờ dần + phóng nhẹ. Dùng scale/translate riêng vì transform đang dùng để đặt vị trí. */
+        visibility: hidden; opacity: 0; scale: .96; translate: 0 6px; pointer-events: none; transform-origin: top center;
+        transition: opacity .16s ease-in, scale .16s ease-in, translate .16s ease-in, visibility 0s linear .16s;
       }
       @media (prefers-color-scheme: dark) {
         .panel { background: #15202b; color: #e7e9ea; border-color: #38444d; }
         textarea { background: #1e2732 !important; color: #e7e9ea !important; border-color: #38444d !important; }
         .preview { background: #1e2732 !important; }
       }
-      .panel.open { display: block; }
+      .panel.open {
+        visibility: visible; opacity: 1; scale: 1; translate: 0 0; pointer-events: auto;
+        transition: opacity .22s cubic-bezier(.2,.8,.2,1), scale .32s cubic-bezier(.22,1.2,.36,1), translate .32s cubic-bezier(.22,1.2,.36,1), visibility 0s;
+      }
+      /* Các câu gợi ý hiện lần lượt */
+      .panel.open .item { animation: xcsItemIn .28s cubic-bezier(.2,.8,.2,1) both; }
+      .panel.open .item:nth-child(2) { animation-delay: .04s; }
+      .panel.open .item:nth-child(3) { animation-delay: .08s; }
+      .panel.open .item:nth-child(4) { animation-delay: .12s; }
+      .panel.open .item:nth-child(5) { animation-delay: .16s; }
+      @keyframes xcsItemIn { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        .panel, .panel.open { transition: none; }
+        .panel.open .item { animation: none; }
+      }
       header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
       header b { font-size: 15px; }
       .x { border: 0; background: transparent; font-size: 18px; cursor: pointer; color: inherit; }
@@ -465,23 +481,30 @@
   // ---------- Hẹn giờ đăng ----------
   // Nhớ các bài đã hẹn (schedList: [{at, text}]) từ chính X: lúc bạn bấm Schedule thành công,
   // và lúc X tải trang "Scheduled posts" (danh sách đầy đủ: thay hẳn, nên bài bạn xoá/sửa giờ cũng được cập nhật).
+  let schedQ = Promise.resolve();
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window || !m || m.source !== "xcs-hook" || m.type !== "sched" || !Array.isArray(m.items)) return;
-    try {
-      chrome.storage.local.get({ schedList: [] }, ({ schedList }) => {
-        const now = Date.now();
-        let list = m.action === "list" ? m.items : [...schedList, ...m.items];
-        const seen = new Set();
-        list = list
-          .filter((x) => x && x.at > now && !seen.has(x.at) && seen.add(x.at))
-          .sort((a, b) => a.at - b.at)
-          .slice(0, 200);
-        chrome.storage.local.set({ schedList: list });
-      });
-    } catch (_) {
-      // extension vừa tải lại
-    }
+    schedQ = schedQ.then(
+      () =>
+        new Promise((done) => {
+          try {
+            chrome.storage.local.get({ schedList: [] }, ({ schedList }) => {
+              const now = Date.now();
+              let list = m.action === "list" ? m.items : [...schedList, ...m.items];
+              const seen = new Set();
+              list = list
+                .filter((x) => x && x.at > now && !seen.has(x.at) && seen.add(x.at))
+                .sort((a, b) => a.at - b.at)
+                .slice(0, 200);
+              chrome.storage.local.set({ schedList: list }, done);
+            });
+          } catch (_) {
+            // extension vừa tải lại
+            done();
+          }
+        })
+    );
   });
 
   // Giờ hẹn kế tiếp: sớm nhất có thể (ít nhất 15 phút từ bây giờ, tròn 5 phút) mà cách MỌI bài đã hẹn
@@ -503,7 +526,13 @@
   // Chọn một ô <select> của React: đặt giá trị bằng setter gốc rồi báo "change" để X cập nhật.
   function setSelect(sel, want, byIndex) {
     const opts = [...sel.options].filter((o) => o.value !== "");
-    const o = byIndex != null ? opts[byIndex] : opts.find((x) => Number(x.value) === want);
+    let o = null;
+    if (typeof want === "string") {
+      const lower = want.toLowerCase();
+      o = opts.find((x) => String(x.value).toLowerCase() === lower || String(x.textContent || "").trim().toLowerCase() === lower) || (byIndex != null ? opts[byIndex] : null);
+    } else {
+      o = byIndex != null ? opts[byIndex] : opts.find((x) => Number(x.value) === want);
+    }
     if (!o) return false;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, o.value);
     sel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -528,7 +557,7 @@
     return out;
   }
 
-  // Mở khung soạn bài thường (nút Post bên trái), điền bài, rồi mở bảng Schedule trong chính khung đó.
+  // Mở khung soạn bài thường (nút Post bên trái), điền bài (+ ảnh nếu có), rồi mở bảng Schedule trong chính khung đó.
   async function runScheduled(p) {
     const newBtn = await waitFor(() => document.querySelector('[data-testid="SideNav_NewTweet_Button"]'), 15000);
     if (!newBtn) return toast("Không thấy nút Post của X để mở khung soạn bài.");
@@ -540,6 +569,13 @@
       await navigator.clipboard.writeText(p.text).catch(() => {});
       toast("Chưa điền được bài: đã sao chép, bấm vào ô soạn rồi Ctrl+V.");
     }
+    let imgNote = "";
+    if (p.img && p.img.dataUrl) {
+      await new Promise((r) => setTimeout(r, 250));
+      const attached = await attachImage(box, p.img);
+      imgNote = attached ? " + ảnh" : " (chưa tự đính được ảnh — bạn đính tay nhé)";
+      await new Promise((r) => setTimeout(r, 350));
+    }
     await new Promise((r) => setTimeout(r, 300));
     const btn = await waitFor(() => document.querySelector('[role="dialog"] [data-testid="scheduleOption"]'), 8000);
     if (!btn) return toast("Không thấy nút Hẹn giờ của X: bấm biểu tượng lịch trong khung soạn bài.");
@@ -547,7 +583,9 @@
     const dlg = await waitFor(() => [...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelectorAll("select").length >= 5), 8000);
     if (!dlg) return toast("Không mở được bảng Hẹn giờ của X.");
     const { schedList = [], schedGapMin = 60 } = await chrome.storage.local.get({ schedList: [], schedGapMin: 60 });
-    const at = nextSlot(schedList.filter((x) => x.at > Date.now()), schedGapMin);
+    const at = Number.isFinite(p.at) && p.at > Date.now() + 60e3
+      ? new Date(p.at)
+      : nextSlot(schedList.filter((x) => x.at > Date.now()), schedGapMin);
     const h = at.getHours();
     // Năm → tháng → ngày trước (số ngày phụ thuộc tháng); mỗi bước tìm lại ô vì X vẽ lại.
     const steps = [
@@ -557,7 +595,7 @@
       ["hour24", h],
       ["hour", h % 12 || 12],
       ["minute", at.getMinutes()],
-      ["ampm", null, h < 12 ? 0 : 1]
+      ["ampm", h < 12 ? "am" : "pm", h < 12 ? 0 : 1]
     ];
     let ok = true;
     for (const [k, v, idx] of steps) {
@@ -567,7 +605,7 @@
       await new Promise((r) => setTimeout(r, 120));
     }
     const when = at.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
-    toast(ok ? `⏰ Đã chọn ${when}. Kiểm tra rồi bấm Confirm, sau đó Schedule.` : `Chọn giờ chưa trọn (${when}): kiểm tra lại các ô.`);
+    toast(ok ? `⏰ Đã điền bài${imgNote} & chọn ${when}. Kiểm tra rồi bấm Confirm, sau đó Schedule.` : `Chọn giờ chưa trọn (${when}): kiểm tra lại các ô.`);
   }
 
   try {
@@ -701,8 +739,34 @@
 
   // Bảng Gợi ý bình luận nằm đè lên cột bên phải của X (Relevant people, What's happening...), ngay dưới ô tìm kiếm:
   // không che bài và ô trả lời ở giữa, dễ theo dõi. Cửa sổ hẹp (X ẩn cột phải) hoặc bảng Gợi ý bài đăng thì giữ chỗ cũ.
+  // Hộp trả lời dạng cửa sổ nổi (bấm Reply ở trang chủ) nằm giữa màn hình và lấn sang cột phải:
+  // lúc đó đặt bảng sát bên phải (hoặc trái) hộp đó, để không che nút Reply.
+  function replyModalRect() {
+    const box = document.querySelector('[role="dialog"] [aria-labelledby="modal-header"]');
+    if (!box || !box.querySelector('[data-testid="tweetTextarea_0"], [data-testid="tweetButton"]')) return null;
+    const r = box.getBoundingClientRect();
+    return r.width && r.width < innerWidth * 0.9 ? r : null;
+  }
+  const PANEL_NUDGE = 16; // khoảng lệch thêm sang phải (px)
+  function placeBesideModal(st, m) {
+    const gap = 12 + PANEL_NUDGE;
+    const fit = (space) => Math.min(420, space - gap * 2);
+    let left, width;
+    if (fit(innerWidth - m.right) >= 280) {
+      width = fit(innerWidth - m.right);
+      left = m.right + gap;
+    } else if (fit(m.left) >= 280) {
+      width = fit(m.left);
+      left = m.left - gap - width;
+    } else return false; // không đủ chỗ hai bên
+    const top = Math.max(12, Math.round(m.top));
+    Object.assign(st, { left: `${Math.round(left)}px`, right: "auto", top: `${top}px`, transform: "none", width: `${Math.round(width)}px`, maxHeight: `${innerHeight - top - 12}px` });
+    return true;
+  }
   function placePanel() {
     const st = panel.style;
+    const modal = panel.classList.contains("post") ? null : replyModalRect();
+    if (modal && placeBesideModal(st, modal)) return;
     const side = panel.classList.contains("post") ? null : document.querySelector('[data-testid="sidebarColumn"]');
     const r = side && side.getBoundingClientRect();
     if (!r || r.width < 280 || r.left < 0 || r.left + 280 > innerWidth) {
@@ -711,14 +775,26 @@
     }
     const sr = side.querySelector('form[role="search"]')?.getBoundingClientRect();
     const top = sr && sr.bottom > 0 && sr.bottom < 160 ? sr.bottom + 10 : 60;
-    st.left = `${Math.round(r.left)}px`;
+    const left = r.left + PANEL_NUDGE; // lệch sang phải một chút cho thoáng
+    st.left = `${Math.round(left)}px`;
     st.right = "auto";
     st.top = `${Math.round(top)}px`;
     st.transform = "none";
-    st.width = `${Math.round(Math.min(Math.max(r.width, 320), 420, innerWidth - r.left - 12))}px`;
+    st.width = `${Math.round(Math.min(Math.max(r.width, 320), 420, innerWidth - left - 12))}px`;
     st.maxHeight = `${Math.round(innerHeight - top - 12)}px`;
   }
   window.addEventListener("resize", () => panel.classList.contains("open") && placePanel());
+  // Hộp trả lời nổi có thể mở / đóng sau khi bảng đã mở: kiểm tra lại mỗi nửa giây khi bảng đang mở (rất nhẹ).
+  let lastModal = null;
+  setInterval(() => {
+    if (!panel.classList.contains("open") || panel.classList.contains("post")) return;
+    const m = replyModalRect();
+    const k = m ? `${Math.round(m.left)},${Math.round(m.right)},${Math.round(m.top)}` : "";
+    if (k !== lastModal) {
+      lastModal = k;
+      placePanel();
+    }
+  }, 500);
 
   function openPanel(article) {
     setMode(false);
@@ -1445,6 +1521,10 @@
       onMyPost: info.onMyPost, myPost: info.myPost, myPostId: info.myPostId
     };
   }
+  // Đã bấm Trả lời: đóng bảng gợi ý bình luận (bảng gợi ý bài đăng thì đóng ngay khi điền, không đụng tới).
+  function closeAfterSend() {
+    if (panel.classList.contains("open") && !panel.classList.contains("post")) closePanel();
+  }
   // Bắt cú bấm nút Reply/Post của X (chạy trước X để còn đọc được chữ trong ô).
   document.addEventListener(
     "click",
@@ -1452,6 +1532,7 @@
       const btn = e.target.closest && e.target.closest('[data-testid="tweetButton"], [data-testid="tweetButtonInline"]');
       if (btn) {
         trackSend();
+        closeAfterSend();
       }
     },
     true
@@ -1462,6 +1543,7 @@
     (e) => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest?.('[data-testid="tweetTextarea_0"]')) {
         trackSend();
+        closeAfterSend();
       }
     },
     true
@@ -1471,7 +1553,9 @@
     if (!text.trim()) return;
     let composer = null;
     // Trang chi tiết bài có sẵn ô trả lời ngay dưới, còn trên dòng thời gian phải bấm nút Trả lời.
-    const replyBtn = article.querySelector('[data-testid="reply"]');
+    // Bấm Điền lần nữa khi hộp trả lời nổi đang mở: điền đè vào đó, không mở hộp mới.
+    composer = document.querySelector('[role="dialog"] [data-testid="tweetTextarea_0"]');
+    const replyBtn = !composer && article.querySelector('[data-testid="reply"]');
     if (replyBtn) {
       quickSkipUntil = Date.now() + 5000; // đã có câu từ bảng gợi ý, dải gợi ý nhanh khỏi gọi AI lần nữa
       replyBtn.click();
@@ -1489,7 +1573,8 @@
       await navigator.clipboard.writeText(text).catch(() => {});
       toast("Chưa điền được tự động. Đã sao chép, bạn bấm vào ô trả lời rồi Ctrl+V.");
     } else {
-      closePanel();
+      // Bảng gợi ý vẫn mở (để đổi câu khác nếu muốn), chỉ đóng khi bấm Trả lời / Ctrl+Enter.
+      placePanel();
       toast("Đã điền. Đọc lại rồi tự bấm Trả lời nhé.");
     }
   }

@@ -1,7 +1,13 @@
 # Install the disk saver once:  powershell -ExecutionPolicy Bypass -File native\cai-dat.ps1
 # Registers it for Brave / Chrome / Edge (HKCU only, no admin needed).
-param([string]$ExtensionId = "cembecdhkabbbhfeeihglhfijcjcpghc")
+# Default = current unpacked ID (folder D:\MMO\social tools\x_rep, confirmed in Brave's preferences).
+# More than one ID: -ExtensionId "id1,id2"  (allowed_origins accepts a list).
+param([string[]]$ExtensionId = @("hmnkjnaniecchokakekldlmegddjbhjl"))
 $ErrorActionPreference = "Stop"
+$ExtensionId = @($ExtensionId | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($id in $ExtensionId) {
+  if ($id -notmatch '^[a-p]{32}$') { throw "Invalid extension ID '$id' (expected 32 letters a-p)." }
+}
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { throw "Node.js not found. Install it from https://nodejs.org and run again." }
@@ -16,7 +22,7 @@ $json = @{
   description = "X Goi Y: save posts / replies to disk"
   path = $bat
   type = "stdio"
-  allowed_origins = @("chrome-extension://$ExtensionId/")
+  allowed_origins = @($ExtensionId | ForEach-Object { "chrome-extension://$_/" })
 } | ConvertTo-Json
 [IO.File]::WriteAllText($manifest, $json)  # UTF-8 without BOM
 
@@ -27,4 +33,4 @@ foreach ($k in @(
   New-Item -Path $k -Force | Out-Null
   Set-Item -Path $k -Value $manifest
 }
-Write-Host "Installed $name for extension $ExtensionId (node: $node)"
+Write-Host "Installed $name for extension(s) $($ExtensionId -join ', ') (node: $node)"

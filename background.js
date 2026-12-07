@@ -2163,11 +2163,16 @@ function buildFbxPrompt(msg, pastPosts, guide) {
   const per = msg.only ? 1 : goals.length === 1 ? 3 : goals.length === 2 ? 2 : 1;
   const mine = (pastPosts || []).slice(-4).map((p) => `- ${String(p.text).replace(/\s+/g, " ").slice(0, 280)}`);
   guide = String(guide || "").trim().slice(0, 4000);
+  // Bài gốc từ đâu: bài Facebook (mặc định), bài trên X (viết lại cho nhiều lượt xem hơn), hoặc chữ người dùng tự dán.
+  const srcName = msg.source === "x" ? "bài trên X" : msg.source === "paste" ? "bài viết" : "bài Facebook";
+  const remake = msg.source === "x" || msg.source === "paste"
+    ? "\nMục đích: bài gốc chưa đủ sức lan toả. Bài mới phải mạnh hơn rõ rệt về câu mở đầu, nhịp đọc và câu hỏi cuối, để được nhiều lượt hiển thị, trả lời và đăng lại hơn bài gốc."
+    : "";
   const system = [
     `Bạn là người viết nội dung cho X (Twitter) rất giỏi, viết ${aud.lang} tự nhiên như người bản xứ.`,
     guide
-      ? "Bạn nhận một bài Facebook hay. Việc của bạn: viết bài MỚI cho X, giữ đúng hướng ý của bài gốc nhưng nói bằng GIỌNG TÀI KHOẢN CỦA TÔI (mục PHONG CÁCH bên dưới) và bằng câu chữ của riêng mình."
-      : "Bạn nhận một bài Facebook hay. Việc của bạn: viết bài MỚI cho X, giữ đúng giọng và đúng hướng ý của bài gốc, nhưng bằng câu chữ của riêng mình.",
+      ? `Bạn nhận một ${srcName}. Việc của bạn: viết bài MỚI cho X, giữ đúng hướng ý của bài gốc nhưng nói bằng GIỌNG TÀI KHOẢN CỦA TÔI (mục PHONG CÁCH bên dưới) và bằng câu chữ của riêng mình.${remake}`
+      : `Bạn nhận một ${srcName}. Việc của bạn: viết bài MỚI cho X, giữ đúng giọng và đúng hướng ý của bài gốc, nhưng bằng câu chữ của riêng mình.${remake}`,
     guide
       ? [
           "\nPHONG CÁCH TÀI KHOẢN CỦA TÔI (giọng bài gốc khác thì theo phong cách này):",
@@ -2206,8 +2211,8 @@ function buildFbxPrompt(msg, pastPosts, guide) {
     "Trường image: gợi ý MỘT ảnh rõ, sạch, hợp bài (ảnh tự chụp đời thường, món ăn, cảnh vật...), viết tiếng Việt dưới 15 chữ."
   ].join("\n");
   const user = [
-    msg.page ? `Page đăng bài gốc: ${msg.page}` : "",
-    "BÀI GỐC (Facebook):",
+    msg.page ? `${msg.source === "x" ? "Tài khoản đăng bài gốc" : "Page đăng bài gốc"}: ${msg.page}` : "",
+    `BÀI GỐC (${msg.source === "x" ? "X" : msg.source === "paste" ? "người dùng dán vào" : "Facebook"}):`,
     String(msg.text || "").slice(0, 3000),
     "",
     "MỤC TIÊU (viết đúng số bài cho mỗi mục tiêu, trường goal ghi đúng mã):",

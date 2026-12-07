@@ -1,6 +1,6 @@
 ---
 name: test-x-schedule
-description: Test the extension's "schedule post on X" feature end to end in the user's real Brave browser (connect over CDP, reload the extension, check the Schedule dialog picks the next free slot, Confirm, verify text) without scheduling anything. Use when asked to test scheduling / hẹn giờ, or after changing content.js nextSlot/runScheduled, fbsave.js sched button, or xhook.js SCHED_RE.
+description: Test the extension's "schedule post on X" feature end to end in the user's real Brave browser (connect over CDP, reload the extension, check the Schedule dialog picks the next free slot, Confirm, verify text) without scheduling anything. Use when asked to test scheduling / hẹn giờ, or after changing content.js nextSlot/runScheduled, fbxpanel.js sched button, or xhook.js SCHED_RE.
 ---
 
 # Test hẹn giờ đăng trên X

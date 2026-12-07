@@ -162,6 +162,17 @@
   observer.observe(document.body, { childList: true, subtree: true });
   injectButtons();
 
+  // ---------- Bảng "✨ Viết lại cho X" (fbxpanel.js, giống "Tạo bài viết cho X" trên Facebook) ----------
+  // Shadow DOM riêng: CSS của bảng gợi ý bình luận (textarea, button...) không lẫn sang.
+  const fxHost = document.createElement("div");
+  fxHost.style.cssText = "all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647";
+  document.documentElement.appendChild(fxHost);
+  const remake = self.XCSFbxPanel.create({ root: fxHost.attachShadow({ mode: "open" }) });
+  // Nút "✨ Viết lại" trên ô đếm: mở ô để dán chữ.
+  function openRemake() {
+    remake.open({ source: "paste" });
+  }
+
   // ---------- Bảng gợi ý (Shadow DOM để không đụng CSS của X) ----------
   const host = document.createElement("div");
   host.id = "xcs-host";
@@ -293,6 +304,8 @@
       .dock .newpost { margin-left: auto; border: 0; border-radius: 999px; background: #1d9bf0; color: #fff; cursor: pointer;
         font: 600 12px/1 inherit; padding: 6px 10px; }
       .dock .newpost:hover { filter: brightness(1.1); }
+      .dock .newpost.remake { margin-left: -4px; background: #0f1419; }
+      @media (prefers-color-scheme: dark) { .dock .newpost.remake { background: #eff3f4; color: #0f1419; } }
       .dock .last { font-size: 11px; opacity: .65; margin-top: 4px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .dock .fix { margin-top: 4px; border: 0; background: transparent; color: #1d9bf0; cursor: pointer; font: 11px inherit; padding: 0; }
       .dock .pill b { color: #1d9bf0; }
@@ -348,7 +361,7 @@
   function renderDock() {
     chrome.storage.local.get({ activity: {}, activityLast: null, dockPos: { x: null, y: null } }, ({ activity, activityLast: last, dockPos: dockState }) => {
       const t = activity[vnDay()] || {};
-      dockPill.innerHTML = `<span>Hôm nay: 📝 <b>${t.post || 0}</b> bài · 💬 <b>${t.reply || 0}</b> trả lời · ➕ <b>${t.follow || 0}</b> follow</span><button class="newpost" title="Viết bài mới (Alt+P)">✍️ Gợi ý bài</button>`;
+      dockPill.innerHTML = `<span>Hôm nay: 📝 <b>${t.post || 0}</b> bài · 💬 <b>${t.reply || 0}</b> trả lời · ➕ <b>${t.follow || 0}</b> follow</span><button class="newpost" title="Viết bài mới (Alt+P)">✍️ Gợi ý bài</button><button class="newpost remake" title="Dán một bài (của bạn hoặc bài hay bạn thấy) rồi viết lại cho X, nhiều lượt xem hơn">✨ Viết lại</button>`;
       const hm = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
       dockStats.innerHTML =
         statsTable(activity) +
@@ -364,7 +377,8 @@
   }
   let drag = null;
   dock.addEventListener("click", (e) => {
-    if (e.target.closest(".newpost")) openPostPanel(null);
+    if (e.target.closest(".remake")) openRemake();
+    else if (e.target.closest(".newpost")) openPostPanel(null);
     if (e.target.closest(".fix")) {
       chrome.storage.local.get({ activity: {} }, ({ activity }) => {
         const d = vnDay();
@@ -994,7 +1008,7 @@
   function injectPostButtons() {
     document.querySelectorAll('[data-testid="toolBar"]').forEach((tb) => {
       const old = tb.querySelector("[data-xcs-post]");
-      if (old && isReplyToolbar(tb)) old.remove(); // gắn nhầm vào ô trả lời lúc X chưa vẽ xong
+      if (old && isReplyToolbar(tb)) tb.querySelectorAll("[data-xcs-post]").forEach((x) => x.remove()); // gắn nhầm vào ô trả lời lúc X chưa vẽ xong
       if (old || isReplyToolbar(tb)) return;
       const b = document.createElement("button");
       b.setAttribute("data-xcs-post", "1");
@@ -1011,8 +1025,36 @@
         e.stopPropagation();
         openPostPanel(tb);
       });
-      (tb.firstElementChild || tb).appendChild(b);
+      // "✨ Viết lại": lấy chữ đang gõ trong ô soạn, viết lại cho mạnh hơn, rồi điền ngược vào ô này.
+      const r = b.cloneNode(true);
+      r.setAttribute("data-xcs-post", "remake");
+      r.title = "Viết lại bài đang soạn: mở đầu mạnh hơn, nhiều lượt xem / trả lời hơn";
+      r.textContent = "✨ Viết lại";
+      r.style.marginLeft = "0";
+      r.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        remakeComposer(tb);
+      });
+      (tb.firstElementChild || tb).append(b, r);
     });
+  }
+  // Ô soạn đi cùng thanh công cụ: đi ngược lên tới khung có chứa ô gõ chữ.
+  function composerOf(tb) {
+    for (let el = tb.parentElement; el && el !== document.body; el = el.parentElement) {
+      const c = el.querySelector('[data-testid="tweetTextarea_0"]');
+      if (c) return c;
+    }
+    return null;
+  }
+  function remakeComposer(tb) {
+    const composer = composerOf(tb);
+    const text = (composer?.innerText || "").trim();
+    const onUse = async (t) => {
+      const c = composer && composer.isConnected ? composer : composerOf(tb) || (await findPostComposer());
+      return !!c && (await insertText(c, t));
+    };
+    remake.open(text.length >= 10 ? { text, source: "x", onUse } : { source: "paste", onUse });
   }
   const postObserver = new MutationObserver(() => {
     clearTimeout(postObserver._t);

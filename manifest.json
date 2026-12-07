@@ -61,6 +61,8 @@
         "templates.js",
         "imagekit.js",
         "postopts.js",
+        "fbxguide.js",
+        "fbxpanel.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -83,6 +85,7 @@
       ],
       "js": [
         "fbxguide.js",
+        "fbxpanel.js",
         "fbsave.js"
       ],
       "run_at": "document_idle"

@@ -14,7 +14,7 @@ const FILES = [
   "studio.html", "studio.js", "studio-core.js", "imagekit.js", "xhook.js", "postopts.js",
   "weekly-planner.mjs", "weekly-store.mjs", "weekly-text.mjs", "weekly-assets.mjs", "weekly-review.mjs",
   "weekly-schedule.mjs", "x-native-handoff.mjs", "weekly-execute.mjs",
-  "fbhook.js", "fbsave.js", "thhook.js", "thsave.js", "fbdata.html", "fbdata.js", "pager.js", "tabs.js", "fbxguide.js",
+  "fbhook.js", "fbsave.js", "thhook.js", "thsave.js", "fbdata.html", "fbdata.js", "pager.js", "tabs.js", "fbxguide.js", "fbxpanel.js",
 ];
 const V2_EXCLUDED_FILES = new Set(["xhook.js", "content.js"]);
 const DIRS = ["icons"];
@@ -115,12 +115,12 @@ function transformSourceForV2(rel, src) {
     new vm.Script(replaced, { filename: rel });
     return replaced;
   }
-  if (rel === "fbsave.js") {
+  if (rel === "fbxpanel.js") {
     const replaced = replaceBalancedBlock(
       src,
       /case "sched":\s*\{/,
       'case "sched": {\n        const t = textOf(i);\n        if (!t) break;\n        await navigator.clipboard.writeText(t).catch(() => {});\n        window.open("https://x.com/home", "_blank", "noopener,noreferrer");\n        flash(i, "✓ Đã sao chép. Tự dán và hẹn giờ thủ công trên X (bản V2)");\n        pick(i, "post");\n        break;\n      }',
-      'case "sched" in fbsave.js'
+      'case "sched" in fbxpanel.js'
     );
     new vm.Script(replaced, { filename: rel });
     return replaced;
@@ -246,7 +246,7 @@ if (process.argv.includes("--check")) {
 const { default: AdmZip } = await import("adm-zip");
 const zip = new AdmZip();
 for (const f of targetFiles) {
-  if (f === "manifest.json" || (isV2 && (f === "studio-core.js" || f === "fbsave.js"))) {
+  if (f === "manifest.json" || (isV2 && (f === "studio-core.js" || f === "fbxpanel.js"))) {
     zip.addFile(f, Buffer.from(readPackagedText(f), "utf8"));
   } else {
     zip.addLocalFile(path.join(root, f));

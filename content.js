@@ -393,7 +393,8 @@
       if (!dragged) chrome.storage.local.set({ dockMin: false });
       return;
     }
-    if (e.target.closest(".newpost")) openPostPanel(null);
+    if (e.target.closest(".remake")) openRemake();
+    else if (e.target.closest(".newpost")) openPostPanel(null);
     if (e.target.closest(".fix")) {
       chrome.storage.local.get({ activity: {} }, ({ activity }) => {
         const d = vnDay();

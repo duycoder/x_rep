@@ -16,6 +16,13 @@
     .stats th { font-weight: 600; opacity: .6; font-size: 11px; }
     .stats th:first-child, .stats td:first-child { text-align: left; }
     .stats td.today { font-weight: 700; color: #1d9bf0; }
+    .tt { border: 1px solid rgba(127,127,127,.3); border-radius: 10px; padding: 8px; margin-bottom: 10px; }
+    .tt b { display: block; font-size: 12px; margin-bottom: 4px; }
+    .tt input { box-sizing: border-box; width: 100%; padding: 6px 8px; margin-bottom: 6px; border: 1px solid #8b98a5; border-radius: 8px;
+      font: inherit; font-size: 12px; background: transparent; color: inherit; }
+    .tt .err { color: #c62828; font-size: 12px; margin-top: 4px; }
+    @media (prefers-color-scheme: dark) { .tt .err { color: #ff8a80; } }
+    .tt .hint { font-size: 11px; opacity: .65; margin-top: 4px; }
     button { width: 100%; background: #1d9bf0; color: #fff; border: 0; border-radius: 999px; padding: 8px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
@@ -30,9 +37,18 @@
     <li><kbd>Alt</kbd>+<kbd>P</kbd> hoặc nút <b>✍️ Gợi ý bài</b> ở ô đăng bài: viết bài mới theo chủ đề, thời điểm, con người, địa điểm</li>
     <li><kbd>Esc</kbd>: đóng bảng gợi ý</li>
   </ul>
+  <form class="tt" id="tt">
+    <b>⬇ Tải video TikTok / Instagram</b>
+    <input id="ttUrl" type="text" placeholder="Dán link video TikTok hoặc Instagram…" autocomplete="off" spellcheck="false" />
+    <button type="submit" id="ttGo">Mở và tải video</button>
+    <div class="err" id="ttErr" role="alert" hidden></div>
+    <div class="hint">TikTok: chỉ tải video tác giả cho phép tải. Instagram: tải mọi video trong bài. Tiến độ hiện trên trang đó.</div>
+  </form>
   <button id="studio" style="margin-bottom:8px">📋 Content Studio <span id="pend"></span></button>
   <button id="post" style="margin-bottom:8px">✍️ Gợi ý bài đăng</button>
   <button id="opt">Cài đặt</button>
+  <script src="ttlink.js"></script>
+  <script src="iglink.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

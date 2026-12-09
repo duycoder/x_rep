@@ -310,6 +310,12 @@
       .dock .fix { margin-top: 4px; border: 0; background: transparent; color: #1d9bf0; cursor: pointer; font: 11px inherit; padding: 0; }
       .dock .pill b { color: #1d9bf0; }
       .dock .stats { margin: 0 8px 8px; cursor: default; }
+      .dock .min { border: 0; background: transparent; color: inherit; opacity: .55; cursor: pointer; font: 700 15px/1 inherit; padding: 2px 4px; border-radius: 6px; }
+      .dock .min:hover { opacity: 1; background: rgba(127,127,127,.15); }
+      /* Thu nhỏ: chỉ còn viên tròn nhỏ "📊 2 · 90", bấm để mở lại */
+      .dock.mini { border-radius: 999px; }
+      .dock.mini .stats { display: none; }
+      .dock.mini .pill { padding: 5px 11px; gap: 6px; cursor: pointer; }
       @media (prefers-color-scheme: dark) { .dock { background: #15202b; color: #e7e9ea; border-color: #38444d; } }
     </style>
     <div class="dock" title="Kéo để dời chỗ"><div class="pill"></div><div class="stats"></div></div>
@@ -359,9 +365,13 @@
   const dockPill = dock.querySelector(".pill");
   const dockStats = dock.querySelector(".stats");
   function renderDock() {
-    chrome.storage.local.get({ activity: {}, activityLast: null, dockPos: { x: null, y: null } }, ({ activity, activityLast: last, dockPos: dockState }) => {
+    chrome.storage.local.get({ activity: {}, activityLast: null, dockPos: { x: null, y: null }, dockMin: false }, ({ activity, activityLast: last, dockPos: dockState, dockMin }) => {
       const t = activity[vnDay()] || {};
-      dockPill.innerHTML = `<span>Hôm nay: 📝 <b>${t.post || 0}</b> bài · 💬 <b>${t.reply || 0}</b> trả lời · ➕ <b>${t.follow || 0}</b> follow</span><button class="newpost" title="Viết bài mới (Alt+P)">✍️ Gợi ý bài</button><button class="newpost remake" title="Dán một bài (của bạn hoặc bài hay bạn thấy) rồi viết lại cho X, nhiều lượt xem hơn">✨ Viết lại</button>`;
+      dock.classList.toggle("mini", !!dockMin);
+      dock.title = dockMin ? "Bấm để mở bảng đếm · kéo để dời chỗ" : "Kéo để dời chỗ";
+      dockPill.innerHTML = dockMin
+        ? `<span>📊 📝 <b>${t.post || 0}</b> · 💬 <b>${t.reply || 0}</b></span>`
+        : `<span>Hôm nay: 📝 <b>${t.post || 0}</b> bài · 💬 <b>${t.reply || 0}</b> trả lời · ➕ <b>${t.follow || 0}</b> follow</span><button class="newpost" title="Viết bài mới (Alt+P)">✍️ Gợi ý bài</button><button class="newpost remake" title="Dán một bài (của bạn hoặc bài hay bạn thấy) rồi viết lại cho X, nhiều lượt xem hơn">✨ Viết lại</button><button class="min" title="Thu nhỏ">–</button>`;
       const hm = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
       dockStats.innerHTML =
         statsTable(activity) +
@@ -376,9 +386,14 @@
     });
   }
   let drag = null;
+  let dragged = false; // vừa kéo xong thì cú click kèm theo không tính là bấm mở
   dock.addEventListener("click", (e) => {
-    if (e.target.closest(".remake")) openRemake();
-    else if (e.target.closest(".newpost")) openPostPanel(null);
+    if (e.target.closest(".min")) return chrome.storage.local.set({ dockMin: true });
+    if (dock.classList.contains("mini")) {
+      if (!dragged) chrome.storage.local.set({ dockMin: false });
+      return;
+    }
+    if (e.target.closest(".newpost")) openPostPanel(null);
     if (e.target.closest(".fix")) {
       chrome.storage.local.get({ activity: {} }, ({ activity }) => {
         const d = vnDay();
@@ -411,6 +426,8 @@
     if (!drag) return;
     const moved = drag.moved;
     drag = null;
+    dragged = moved;
+    setTimeout(() => (dragged = false), 0); // click đến ngay sau pointerup
     dock.style.cursor = "";
     if (!moved) return;
     const r = dock.getBoundingClientRect();
@@ -423,7 +440,7 @@
   }, 60e3);
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== "local") return;
-    if (ch.activity || ch.dockPos || ch.activityLast) renderDock();
+    if (ch.activity || ch.dockPos || ch.activityLast || ch.dockMin) renderDock();
   });
   // Đếm theo lệnh đăng bài thật của X (xhook.js nghe CreateTweet, chỉ báo khi đăng thành công).
   // Cú bấm nút chỉ dùng để biết lần đăng đó có lấy câu gợi ý của extension không.
@@ -1910,3 +1927,25 @@
 
 // Mở X thì nhờ nền nạp sẵn model Ollama (nếu đang dùng), lần Gợi ý đầu đỡ chậm.
 try { chrome.runtime.sendMessage({ type: "xcs-warm" }); } catch (_) {}
+
+// ---------- Cột giữa X rộng ra, dùng hết chỗ trống hai bên ----------
+// X chia đều chỗ thừa sang trái/phải nên cột giữa chỉ 600px. Ở trang có cột phải (bảng tin, bài, hồ sơ…):
+// thanh trái dồn sát mép trái, cột phải dồn sát mép phải (giữ nguyên độ rộng), cột giữa giãn ra lấp chỗ trống.
+// Không có cột phải (Tin nhắn, cửa sổ nhỏ) thì để nguyên bố cục của X.
+(() => {
+  const css = document.createElement("style");
+  css.id = "xcs-wide";
+  css.textContent = `
+    @media (min-width: 1100px) {
+      html.xcs-wide header[role="banner"] { flex-grow: 0 !important; }
+      html.xcs-wide main[role="main"] { flex-grow: 1 !important; align-items: stretch !important; }
+      html.xcs-wide main[role="main"] > div { width: 100% !important; max-width: none !important; padding-right: 12px; box-sizing: border-box; }
+      html.xcs-wide main[role="main"] div:has(> [data-testid="primaryColumn"]) { width: 100% !important; max-width: none !important; }
+      html.xcs-wide [data-testid="primaryColumn"] { max-width: none !important; flex-grow: 1 !important; }
+      html.xcs-wide [data-testid="sidebarColumn"] { flex-shrink: 0 !important; }
+    }`;
+  (document.head || document.documentElement).appendChild(css);
+  const sync = () => document.documentElement.classList.toggle("xcs-wide", !!document.querySelector('main[role="main"] [data-testid="sidebarColumn"]'));
+  sync();
+  setInterval(sync, 700); // X là SPA: chuyển trang không tải lại
+})();

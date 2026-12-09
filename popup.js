@@ -79,3 +79,30 @@ chrome.storage.local.get({ activity: {} }, ({ activity }) => {
     ${row("➖ Bỏ follow", (d) => d.unfollow || 0, sum("unfollow"))}
     ${row("🤖 Dùng gợi ý", (d) => (d.post_ai || 0) + (d.reply_ai || 0), sum("post_ai") + sum("reply_ai"))}</table>`;
 });
+
+// Tải video TikTok / Instagram: kiểm tra link ngay tại đây, hợp lệ thì mở trong tab mới và trang đó tự tải (ttsave.js).
+document.getElementById("tt").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("ttErr");
+  const go = document.getElementById("ttGo");
+  const show = (text) => {
+    err.textContent = text;
+    err.hidden = false;
+  };
+  err.hidden = true;
+  const raw = document.getElementById("ttUrl").value;
+  // Link có chữ "instagram" thì xử lý như Instagram, còn lại như TikTok.
+  const isIg = /instagram\.com/i.test(raw);
+  const p = (isIg ? globalThis.XcsInstagram : globalThis.XcsTikTok).parseLink(raw);
+  if (!p.ok) return show(p.error);
+  go.disabled = true;
+  try {
+    const r = await chrome.runtime.sendMessage({ type: isIg ? "ig-open-link" : "tt-open-link", url: p.url });
+    if (r && r.ok) return window.close();
+    show((r && r.error) || "Không mở được link.");
+  } catch (_) {
+    show("Không mở được link.");
+  }
+  go.disabled = false;
+});
+document.getElementById("ttUrl").addEventListener("input", () => (document.getElementById("ttErr").hidden = true));

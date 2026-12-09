@@ -1,6 +1,6 @@
 // Service worker: gọi AI (Gemini hoặc Claude) để tạo gợi ý bình luận.
 // Không tự đăng, không tự thích. Chỉ trả về chữ cho người dùng chọn.
-importScripts("templates.js", "studio-core.js", "fbxguide.js"); // studio-core: Content Studio (ngữ cảnh → chủ đề → bài → ảnh)
+importScripts("templates.js", "studio-core.js", "fbxguide.js", "ttlink.js", "iglink.js"); // studio-core: Content Studio (ngữ cảnh → chủ đề → bài → ảnh)
 
 const API_URL = "https://api.anthropic.com/v1/messages";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -2591,5 +2591,150 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg && msg.type === "xcs-open-options") {
     chrome.runtime.openOptionsPage();
+  }
+});
+
+// ---- Tải video TikTok (ttsave.js trên trang, ô dán link ở popup) ----
+// Kiểm tra lại quyền tải ở đây (không tin hẳn trang): chỉ video tác giả cho tải, không riêng tư, link CDN TikTok.
+async function ttSessionList(key) {
+  const got = await chrome.storage.session.get({ [key]: [] });
+  return got[key];
+}
+async function ttSessionEdit(key, fn) {
+  const list = await ttSessionList(key);
+  await chrome.storage.session.set({ [key]: fn(list).slice(-50) });
+}
+chrome.tabs.onRemoved.addListener((tabId) => {
+  ttSessionEdit("ttPending", (l) => l.filter((x) => x !== tabId)).catch(() => {});
+});
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg.type !== "string" || !msg.type.startsWith("tt-")) return;
+  const TT = globalThis.XcsTikTok;
+  if (msg.type === "tt-open-link") {
+    // Từ popup: mở link trong tab mới (phiên đăng nhập TikTok của chính người dùng), trang đó tự tải.
+    if (sender.tab) return; // chỉ popup của extension được gọi
+    const p = TT.parseLink(msg.url);
+    if (!p.ok) {
+      sendResponse(p);
+      return;
+    }
+    chrome.tabs
+      .create({ url: p.url, active: true })
+      .then((tab) => ttSessionEdit("ttPending", (l) => [...l, tab.id]))
+      .then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === "tt-pending") {
+    const tabId = sender.tab?.id;
+    if (tabId == null) return;
+    ttSessionList("ttPending").then(async (l) => {
+      if (!l.includes(tabId)) return sendResponse({ pending: false });
+      await ttSessionEdit("ttPending", (x) => x.filter((t) => t !== tabId));
+      sendResponse({ pending: true });
+    });
+    return true;
+  }
+  if (msg.type === "tt-download-video") {
+    const it = msg.item;
+    const chk = TT.checkItem(it);
+    if (!chk.ok) {
+      sendResponse(chk);
+      return;
+    }
+    const filename = `tiktok-video/${TT.safeName(it.user)}_${TT.safeName(it.id)}.mp4`;
+    chrome.downloads
+      .download({ url: it.url, filename, conflictAction: "uniquify", saveAs: false })
+      .then(async (id) => {
+        await ttSessionEdit("ttDownloads", (l) => [...l, id]);
+        sendResponse({ ok: true, id });
+      }, (e) => sendResponse({ ok: false, error: `Không bắt đầu tải được: ${e.message}` }));
+    return true;
+  }
+  if (msg.type === "tt-download-status") {
+    // Chỉ trả trạng thái các lượt tải TikTok do extension bắt đầu.
+    ttSessionList("ttDownloads")
+      .then(async (l) => {
+        if (!l.includes(msg.id)) return sendResponse({ error: "gone" });
+        const [d] = await chrome.downloads.search({ id: msg.id });
+        if (!d) return sendResponse({ error: "gone" });
+        // TikTok trả trang web (HTML) thay vì video: huỷ/xoá file, không để lại .htm trong Downloads.
+        const notVideo = (d.mime && !TT.videoType(d.mime)) || /\.html?$/i.test(d.filename || "");
+        if (notVideo && d.state !== "interrupted") {
+          if (d.state === "in_progress") await chrome.downloads.cancel(d.id).catch(() => {});
+          if (d.state === "complete") await chrome.downloads.removeFile(d.id).catch(() => {});
+          await chrome.downloads.erase({ id: d.id }).catch(() => {});
+          await ttSessionEdit("ttDownloads", (x) => x.filter((i) => i !== d.id));
+          return sendResponse({ state: "interrupted", error: "NOT_VIDEO" });
+        }
+        sendResponse({ state: d.state, received: d.bytesReceived, total: d.totalBytes, error: d.error || "" });
+      })
+      .catch(() => sendResponse({ error: "gone" }));
+    return true;
+  }
+});
+
+// ---- Tải video Instagram (igsave.js trên trang, ô dán link ở popup) ----
+// Kiểm tra lại ở đây (không tin hẳn trang): chỉ link CDN Instagram/Facebook, tên file do extension đặt.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  ttSessionEdit("igPending", (l) => l.filter((x) => x !== tabId)).catch(() => {});
+});
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg.type !== "string" || !msg.type.startsWith("ig-")) return;
+  const IG = globalThis.XcsInstagram;
+  if (msg.type === "ig-open-link") {
+    if (sender.tab) return; // chỉ popup của extension được gọi
+    const p = IG.parseLink(msg.url);
+    if (!p.ok) {
+      sendResponse(p);
+      return;
+    }
+    chrome.tabs
+      .create({ url: p.url, active: true })
+      .then((tab) => ttSessionEdit("igPending", (l) => [...l, tab.id]))
+      .then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === "ig-pending") {
+    const tabId = sender.tab?.id;
+    if (tabId == null) return;
+    ttSessionList("igPending").then(async (l) => {
+      if (!l.includes(tabId)) return sendResponse({ pending: false });
+      await ttSessionEdit("igPending", (x) => x.filter((t) => t !== tabId));
+      sendResponse({ pending: true });
+    });
+    return true;
+  }
+  if (msg.type === "ig-download-video") {
+    if (!IG.cdnOk(msg.url)) {
+      sendResponse({ ok: false, error: "Link không phải video Instagram." });
+      return;
+    }
+    const name = IG.safeName(String(msg.name || "").replace(/\.mp4$/i, ""));
+    chrome.downloads
+      .download({ url: msg.url, filename: `instagram-video/${name}.mp4`, conflictAction: "uniquify", saveAs: false })
+      .then(async (id) => {
+        await ttSessionEdit("igDownloads", (l) => [...l, id]);
+        sendResponse({ ok: true, id });
+      }, (e) => sendResponse({ ok: false, error: `Không bắt đầu tải được: ${e.message}` }));
+    return true;
+  }
+  if (msg.type === "ig-download-status") {
+    ttSessionList("igDownloads")
+      .then(async (l) => {
+        if (!l.includes(msg.id)) return sendResponse({ error: "gone" });
+        const [d] = await chrome.downloads.search({ id: msg.id });
+        if (!d) return sendResponse({ error: "gone" });
+        const notVideo = (d.mime && !IG.videoType(d.mime)) || /\.html?$/i.test(d.filename || "");
+        if (notVideo && d.state !== "interrupted") {
+          if (d.state === "in_progress") await chrome.downloads.cancel(d.id).catch(() => {});
+          if (d.state === "complete") await chrome.downloads.removeFile(d.id).catch(() => {});
+          await chrome.downloads.erase({ id: d.id }).catch(() => {});
+          await ttSessionEdit("igDownloads", (x) => x.filter((i) => i !== d.id));
+          return sendResponse({ state: "interrupted", error: "NOT_VIDEO" });
+        }
+        sendResponse({ state: d.state, received: d.bytesReceived, total: d.totalBytes, error: d.error || "" });
+      })
+      .catch(() => sendResponse({ error: "gone" }));
+    return true;
   }
 });

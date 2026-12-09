@@ -14,7 +14,7 @@ const FILES = [
   "studio.html", "studio.js", "studio-core.js", "imagekit.js", "xhook.js", "postopts.js",
   "weekly-planner.mjs", "weekly-store.mjs", "weekly-text.mjs", "weekly-assets.mjs", "weekly-review.mjs",
   "weekly-schedule.mjs", "x-native-handoff.mjs", "weekly-execute.mjs",
-  "fbhook.js", "fbsave.js", "thhook.js", "thsave.js", "fbdata.html", "fbdata.js", "pager.js", "tabs.js", "fbxguide.js", "fbxpanel.js",
+  "fbhook.js", "fbsave.js", "thhook.js", "thsave.js", "tthook.js", "ttsave.js", "ttlink.js", "ighook.js", "igsave.js", "iglink.js", "fbdata.html", "fbdata.js", "pager.js", "tabs.js", "fbxguide.js", "fbxpanel.js",
 ];
 const V2_EXCLUDED_FILES = new Set(["xhook.js", "content.js"]);
 const DIRS = ["icons"];
